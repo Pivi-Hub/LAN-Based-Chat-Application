@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>LAN Chat App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    body {
+      font-family: "Poppins", sans-serif;
+      background: linear-gradient(135deg, #4c1d95, #2563eb);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+
+    #chat-box {
+      height: 420px;
+      overflow-y: auto;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 1rem;
+      padding: 1rem;
+    }
+
+    /* --- UPDATED MESSAGE STYLES FOR TIME ALIGNMENT --- */
+    .msg {
+      max-width: 75%;
+      padding: 8px 12px;
+      border-radius: 14px;
+      margin-bottom: 8px;
+      font-size: 14px;
+      /* Enable Flexbox for the bubble */
+      display: flex;
+      flex-direction: column; /* Stack sender name and content wrapper */
+    }
+
+    /* Wrapper for message text and time, handles alignment */
+    .msg-content-wrapper {
+      display: flex;
+      /* Key: Pushes message content and time to opposite ends */
+      justify-content: space-between;
+      align-items: flex-end; /* Vertically aligns time with text baseline */
+      min-width: 0;
+    }
+
+    .msg-text {
+      /* Allows message text to take up most available space */
+      flex-grow: 1;
+      word-wrap: break-word;
+      /* Ensure text does not push time off */
+      max-width: calc(100% - 60px);
+    }
+
+    .msg-time {
+      font-size: 10px;
+      opacity: 0.7;
+      /* Prevents time from wrapping */
+      white-space: nowrap;
+      /* Align to the end of the line */
+      margin-left: 10px;
+    }
+
+    /* Original alignment classes remain the same for the bubble itself */
+    .me { background: #4ade80; margin-left: auto; }
+    .other { background: #e5e7eb; margin-right: auto; }
+    .system { text-align: center; color: #d1d5db; font-size: 12px; margin: 8px 0; }
+    /* --- END UPDATED MESSAGE STYLES --- */
+
+    .input-field {
+      background: rgba(255,255,255,0.15);
+      color: white;
+      padding: 0.75rem;
+      border-radius: 0.75rem;
+      border: none;
+      outline: none;
+    }
+
+    .button-primary {
+      background: linear-gradient(to right, #ff7e5f, #fd3a69);
+      color: white;
+      padding: 0.75rem;
+      border-radius: 0.75rem;
+      font-weight: bold;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+    .button-primary:active { transform: scale(0.97); }
+
+    /* --- NEW: Ephemeral Notification Styles --- */
+    #ephemeral-notification {
+      position: fixed;
+      top: 20px; /* Position from the top */
+      right: 20px; /* Position from the right corner */
+      background-color: #f97316; /* A vibrant orange background */
+      color: white; /* White text */
+      padding: 10px 15px;
+      border-radius: 8px;
+      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);
+      z-index: 1000; /* Ensure it's above other elements */
+      opacity: 0; /* Start invisible */
+      transition: opacity 0.5s ease-in-out; /* Smooth fade effect */
+      pointer-events: none; /* Allows clicks to go through when hidden */
+      max-width: 300px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: bold;
+      border-left: 5px solid #ffed4a;
+    }
+
+    /* Class to show the notification */
+    .show-notification {
+      opacity: 1 !important; /* Force visibility */
+    }
+    /* --- END NEW: Ephemeral Notification Styles --- */
+  </style>
+</head>
+
+<body>
+
+<button onclick="window.location.href='login.html'"
+        style="
+          position:absolute;
+          top:20px;
+          right:20px;
+          background:#ef4444;
+          color:white;
+          border:none;
+          padding:8px 16px;
+          border-radius:8px;
+          font-weight:bold;
+          cursor:pointer;">
+  Logout
+</button>
+
+
+<div id="internet-popup" style="
+    display: none;
+    position: fixed;
+    top: 15px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: yellow;
+    color: black;
+    padding: 10px 20px;
+    border-radius: 6px;
+    font-weight: bold;
+    z-index: 9999;">
+  ⚠️ Internet connection lost
+</div>
+
+<div id="ephemeral-notification"></div>
+<div class="bg-white/10 backdrop-blur-md rounded-2xl shadow-2xl p-8 w-[850px]">
+
+  <div class="flex justify-between mb-4">
+    <button onclick="switchChat('group')" id="groupBtn" class="button-primary w-1/2 mr-2">
+      Group Chat
+    </button>
+    <button onclick="switchChat('private')" id="privateBtn" class="button-primary w-1/2 opacity-40">
+      One-to-One Chat
+    </button>
+  </div>
+
+  <div class="flex gap-3">
+
+    <div id="userListPanel" class="hidden bg-white/20 p-3 rounded-xl w-[200px] text-white overflow-y-auto">
+      <h3 class="font-bold mb-2 text-white">Online Users</h3>
+      <div id="userList"></div>
+    </div>
+
+    <div class="flex-1">
+      <h2 class="text-3xl font-bold text-center mb-6 text-white">💬 Pallav's LAN Chat App</h2>
+
+      <div id="chat-box" class="mb-2"></div>
+
+      <div id="typingIndicator" class="text-sm text-gray-300 italic h-5 pl-2"></div>
+
+      <div class="flex gap-2 mt-1">
+        <input type="text" id="messageInput" placeholder="Type a message..." class="input-field flex-[9]" autocomplete="off">
+        <button id="sendBtn" class="button-primary flex-[1]" disabled>Send</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  let ws;
+  let username = "";
+  let chatMode = "group";
+  let selectedUser = null;
+
+  // groupMessages: array of { from, message, time }
+  let groupMessages = [];
+  // privateChats: { otherUser: [ { from, text, time }, ... ] }
+  let privateChats = {};
+
+  let typingTimeout;
+
+  const chatBox = document.getElementById("chat-box");
+  const messageInput = document.getElementById("messageInput");
+  const sendBtn = document.getElementById("sendBtn");
+  const userList = document.getElementById("userList");
+  const userListPanel = document.getElementById("userListPanel");
+  const typingIndicator = document.getElementById("typingIndicator");
+
+  const groupBtn = document.getElementById("groupBtn");
+  const privateBtn = document.getElementById("privateBtn");
+
+  /* --- NEW: Ephemeral Notification Logic --- */
+  let notificationTimeout;
+
+  /**
+   * Shows a disappearing notification for a new message.
+   * @param {string} username - The sender's username.
+   * @param {string} message - The message content.
+   */
+  function showEphemeralNotification(username, message) {
+      const notificationBox = document.getElementById('ephemeral-notification');
+
+      // 1. Clear any existing timeout
+      clearTimeout(notificationTimeout);
+
+      // 2. Format the content
+      notificationBox.innerHTML = `<strong>${username}</strong>: ${escapeHtml(message)}`;
+
+      // 3. Show the box
+      notificationBox.classList.add('show-notification');
+
+      // 4. Set a new timeout to hide the box after 1000ms (1 second)
+      notificationTimeout = setTimeout(() => {
+          notificationBox.classList.remove('show-notification');
+      }, 1000);
+  }
+  /* --- END NEW: Ephemeral Notification Logic --- */
+
+
+  /* ✅ FIRST: GET USERNAME FROM BACKEND */
+  fetch("/get_username")
+    .then(r => r.json())
+    .then(data => {
+      username = data.username;
+      fetchChatHistory();      // ✅ Load history BEFORE websocket
+      connectWS();
+    });
+
+  /* ✅ NEW: FETCH CHAT HISTORY FROM DB
+     Server returns:
+       { group: [{from, message, time}, ...],
+         private: { otherUser: [{from, text, time}, ...], ... } }
+  */
+  function fetchChatHistory() {
+    fetch("/get_chat_history")
+      .then(r => r.json())
+      .then(data => {
+        // ensure groupMessages use {from, message, time}
+        if (Array.isArray(data.group)) {
+          groupMessages = data.group.map(m => ({
+            from: m.from || "Unknown",
+            message: (m.message !== undefined) ? m.message : (m.text !== undefined ? m.text : ""),
+            time: m.time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          }));
+        } else {
+          groupMessages = [];
+        }
+
+        // ensure privateChats entries use {from, text, time}
+        privateChats = {};
+        if (data.private && typeof data.private === "object") {
+          for (let user in data.private) {
+            privateChats[user] = (data.private[user] || []).map(m => ({
+              from: m.from || "Unknown",
+              text: (m.text !== undefined) ? m.text : (m.message !== undefined ? m.message : ""),
+              time: m.time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            }));
+          }
+        }
+
+        loadGroupChat();
+      })
+      .catch(() => {
+        console.log("⚠️ Could not load history");
+      });
+  }
+
+  function connectWS() {
+    ws = new WebSocket(`ws://${location.hostname}:8765`);
+
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ username }));
+      addSystem(`✅ Connected as ${username}`);
+      messageInput.disabled = false;
+      sendBtn.disabled = false;
+    };
+
+    ws.onmessage = (event) => handleMessage(event.data);
+
+    ws.onclose = () => {
+      addSystem("⚠️ Disconnected from server");
+      // leave send disabled until reconnect/refresh
+      messageInput.disabled = true;
+      sendBtn.disabled = true;
+    };
+  }
+
+  function handleMessage(raw) {
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch (e) {
+      console.warn("Invalid WS message:", raw);
+      return;
+    }
+
+    if (data.type === "userlist") return updateUsers(data.users);
+
+    if (data.type === "typing" || data.type === "typing_end") {
+      const isPrivateTyping = data.to && data.to === username;
+
+      if (isPrivateTyping && chatMode === "private" && selectedUser === data.from) {
+        typingIndicator.textContent = data.type === "typing" ? `${data.from} is typing...` : "";
+        return;
+      }
+
+      if (!data.to && chatMode === "group") {
+        typingIndicator.textContent = data.type === "typing" ? `${data.from} is typing...` : "";
+        return;
+      }
+
+      return;
+    }
+
+    // PRIVATE message from WS: server sends { type: "private", from, message, time }
+    if (data.type === "private") {
+      const sender = data.from || "Unknown";
+      const text = data.message !== undefined ? data.message : (data.text !== undefined ? data.text : "");
+      const time = data.time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+      if (!privateChats[sender]) privateChats[sender] = [];
+      // store in same shape that history endpoint uses: { from, text, time }
+      privateChats[sender].push({ from: sender, text, time });
+
+      // if current view is that private chat, re-render
+      if (chatMode === "private" && selectedUser === sender) {
+        loadPrivateChat();
+      } else if (chatMode === "group") {
+        // --- NEW: Notification for Private message while in Group chat ---
+        showEphemeralNotification(sender, text);
+      }
+      return;
+    }
+
+    // GROUP message from WS: server sends { type: "group", from, message, time }
+    if (data.type === "group") {
+      const from = data.from || "Unknown";
+      const message = data.message !== undefined ? data.message : (data.text !== undefined ? data.text : "");
+      const time = data.time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+      // push in the shape { from, message, time }
+      groupMessages.push({ from, message, time });
+
+      if (chatMode === "group") {
+        loadGroupChat();
+      } else if (chatMode === "private") {
+        // --- NEW: Notification for Group message while in Private chat ---
+        showEphemeralNotification(from, message);
+      }
+      return;
+    }
+
+    if (data.type === "history") {
+      // fallback: if server sends history via WS, normalize and load
+      const msgs = data.messages || [];
+      // reset containers
+      groupMessages = [];
+      privateChats = {};
+      msgs.forEach(m => {
+        if (m.type === "group") {
+          groupMessages.push({
+            from: m.from || "Unknown",
+            message: m.message || "",
+            time: m.time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          });
+        } else if (m.type === "private") {
+          const other = m.to === username ? m.from : m.to; // best-effort group/private mapping
+          if (!privateChats[other]) privateChats[other] = [];
+          privateChats[other].push({
+            from: m.from || "Unknown",
+            text: m.message || "",
+            time: m.time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          });
+        }
+      });
+      loadGroupChat();
+      return;
+    }
+
+    if (data.type === "system") addSystem(data.message || "");
+  }
+
+  /* Ensure sending a message shows immediately and in the same structure */
+  function sendMsg() {
+    const text = messageInput.value.trim();
+    if (!text) return;
+
+    // stop typing indicator
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "typing_end", from: username }));
+    }
+
+    if (chatMode === "private" && selectedUser) {
+      // send private to server
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "private", to: selectedUser, message: text }));
+      }
+
+      // push locally in same shape as history expects for private: { from, text, time }
+      if (!privateChats[selectedUser]) privateChats[selectedUser] = [];
+      privateChats[selectedUser].push({
+        from: "You",
+        text,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      });
+
+      loadPrivateChat();
+    } else {
+      // send group message to server
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "group", message: text }));
+      }
+
+      // push locally in same shape as history expects for group: { from, message, time }
+      groupMessages.push({
+        from: username,
+        message: text,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      });
+
+      loadGroupChat(); // immediate feedback
+    }
+
+    messageInput.value = "";
+  }
+
+  sendBtn.onclick = sendMsg;
+  messageInput.addEventListener("keypress", (e) => e.key === "Enter" && sendMsg());
+
+  messageInput.addEventListener("input", () => {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "typing", from: username, to: selectedUser }));
+    }
+    clearTimeout(typingTimeout);
+    typingTimeout = setTimeout(() => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "typing_end", from: username, to: selectedUser }));
+      }
+    }, 1200);
+  });
+
+  function updateUsers(users) {
+    userList.innerHTML = "";
+    users.forEach(u => {
+      if (u !== username) {
+        const div = document.createElement("div");
+        div.textContent = u;
+        div.className =
+        (selectedUser === u)
+          ? "bg-green-500 text-white cursor-pointer p-2 rounded mb-1"
+          : "bg-white/30 cursor-pointer p-2 rounded mb-1 hover:bg-white/40";
+
+        div.onclick = () => {
+          selectedUser = u;
+          switchChat("private");
+          updateUsers(users);
+        };
+
+        userList.appendChild(div);
+      }
+    });
+  }
+
+  function switchChat(mode) {
+    chatMode = mode;
+    groupBtn.classList.toggle("opacity-40", mode === "private");
+    privateBtn.classList.toggle("opacity-40", mode === "group");
+    userListPanel.classList.toggle("hidden", mode === "group");
+    typingIndicator.textContent = "";
+    mode === "group" ? loadGroupChat() : loadPrivateChat();
+  }
+
+  /* Render groupMessages (each is { from, message, time }) */
+  function loadGroupChat() {
+    chatBox.innerHTML = "";
+    groupMessages.forEach(m => {
+      const from = m.from || "Unknown";
+      const message = m.message !== undefined ? m.message : (m.text !== undefined ? m.text : "");
+      const time = m.time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      addMessage(from, message, time);
+    });
+  }
+
+  /* Render a private conversation (privateChats[selectedUser] entries are { from, text, time }) */
+  function loadPrivateChat() {
+    chatBox.innerHTML = "";
+    if (!selectedUser) return;
+    const chats = privateChats[selectedUser] || [];
+    chats.forEach(m => {
+      const from = m.from || "Unknown";
+      const text = m.text !== undefined ? m.text : (m.message !== undefined ? m.message : "");
+      const time = m.time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      addPrivateMessage(from, text, time);
+    });
+  }
+
+  /* --- UPDATED: addMessage - Hides 'You' label on outgoing messages --- */
+  function addMessage(from, text, time) {
+    from = from || "Unknown";
+    text = text || "";
+    time = time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+    const div = document.createElement("div");
+    div.className = from === username ? "msg me" : "msg other";
+
+    // Logic to hide 'You' (current user's name)
+    const isOutgoing = from === username;
+    const displayFrom = isOutgoing ? '' : from;
+
+    // Renders the header div only if displayFrom has content.
+    div.innerHTML = `
+        <div class="font-bold mb-1 ${isOutgoing ? 'text-right' : 'text-left'}">${displayFrom}</div>
+        <div class="msg-content-wrapper">
+            <span class="msg-text">${escapeHtml(text)}</span>
+            <span class="msg-time">${time}</span>
+        </div>
+    `;
+
+    chatBox.appendChild(div);
+    chatBox.scrollTop = chatBox.scrollHeight;
+  }
+
+  /* --- UPDATED: addPrivateMessage - Hides 'You' label on outgoing messages --- */
+  function addPrivateMessage(from, text, time) {
+    from = from || "Unknown";
+    text = text || "";
+    time = time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+    const div = document.createElement("div");
+    const isOutgoing = (from === "You" || from === username);
+    div.className = isOutgoing ? "msg me" : "msg other";
+
+    const prefix = '🔒';
+
+    // Logic to hide 'You' label. If it's outgoing, display empty string.
+    // If it's incoming, show the prefix and sender name.
+    const displayFrom = isOutgoing ? '' : `${prefix} ${from}`;
+
+    div.innerHTML = `
+        <div class="font-bold mb-1 ${isOutgoing ? 'text-right' : 'text-left'}">${displayFrom}</div>
+        <div class="msg-content-wrapper">
+            <span class="msg-text">${escapeHtml(text)}</span>
+            <span class="msg-time">${time}</span>
+        </div>
+    `;
+
+    chatBox.appendChild(div);
+    chatBox.scrollTop = chatBox.scrollHeight;
+  }
+  /* --- END UPDATED FUNCTIONS --- */
+
+  function addSystem(text) {
+    const div = document.createElement("div");
+    div.className = "system";
+    div.textContent = text;
+    chatBox.appendChild(div);
+    chatBox.scrollTop = chatBox.scrollHeight;
+  }
+
+  // small helper to avoid HTML injection when rendering messages
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  /* ✅ INTERNET POPUP LOGIC */
+  window.addEventListener("offline", () => {
+    document.getElementById("internet-popup").style.display = "block";
+  });
+
+  window.addEventListener("online", () => {
+    document.getElementById("internet-popup").style.display = "none";
+  });
+
+</script>
+</body>
+</html>
